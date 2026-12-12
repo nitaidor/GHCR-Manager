@@ -292,7 +292,8 @@ html.theme-light:not(.theme-monochrome) .btn-modal-action {
 }
 html.theme-light:not(.theme-monochrome) .btn-modal-action:hover,
 .theme-light:not(.theme-monochrome) .btn-modal-action:hover {
-  border-color: #000000 !important;
+  background-color: #f3f4f6 !important;
+  border-color: #9ca3af !important;
 }
 
 /* Subfolder File Tree Rows - Theme Adherent Hover & Contrast */
