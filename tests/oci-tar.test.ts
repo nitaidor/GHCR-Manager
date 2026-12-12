@@ -29,9 +29,18 @@ import {
   validateOciTag,
 } from '../src/lib/naming.ts';
 import {
+  AUTO_CHECK_FAILURE_COOLDOWN_MS,
+  AUTO_CHECK_SUCCESS_COOLDOWN_MS,
+  buildReleaseNotesItems,
   cleanVersion,
   compareVersions,
+  createAutoUpdateController,
+  extractReleaseNotes,
+  formatReleaseDisplayTitle,
+  isRemoteNewer,
+  isVersionTag,
   resolveUpdateCheckFromReleases,
+  type UpdateCheckResult,
 } from '../src/lib/updater.ts';
 import {
   acquireRepoIndexLock,
@@ -2065,7 +2074,7 @@ async function runTests() {
     'https://github.com/orgs/MyOrg/packages/container/org-pkg/settings'
   );
 
-  console.log('20. Testing SemVer update comparison and GitHub release resolution...');
+  console.log('20. Testing strict v* SemVer comparison, release notes parsing, and auto-update controller...');
   assert.equal(cleanVersion('v1.2.3'), '1.2.3');
   assert.equal(cleanVersion(' V1.10.0 '), '1.10.0');
   assert.equal(compareVersions('v1.2.10', 'v1.2.3'), 1);
@@ -2075,9 +2084,52 @@ async function runTests() {
   assert.equal(compareVersions('v2.0.0', 'v1.99.99'), 1);
   assert.equal(compareVersions('v1.2.0', 'v1.2'), 0);
 
+  // Strict v* tag rule
+  assert.equal(isVersionTag('v1.0.0'), true);
+  assert.equal(isVersionTag('V1.2.0'), true);
+  assert.equal(isVersionTag('1.2.0'), false);
+  assert.equal(isVersionTag('nightly'), false);
+  assert.equal(isRemoteNewer('v1.2.0', '1.1.4'), true);
+  assert.equal(isRemoteNewer('1.2.0', '1.1.4'), false);
+  assert.equal(isRemoteNewer('v1.1.4', '1.1.4'), false);
+
+  // Title formatting & notes slicing
+  assert.equal(
+    formatReleaseDisplayTitle('GHCR Manager Version 1.2.0 - Update Notes', 'v1.2.0'),
+    'Version 1.2.0 - Update Notes'
+  );
+  assert.equal(
+    formatReleaseDisplayTitle('GHCR-Manager v1.2.0', 'v1.2.0'),
+    'v1.2.0'
+  );
+  assert.equal(formatReleaseDisplayTitle('GHCR Manager', 'v1.2.0'), 'Version 1.2.0');
+  assert.equal(formatReleaseDisplayTitle('   ', 'v1.2.0'), 'Version 1.2.0');
+  assert.equal(formatReleaseDisplayTitle(null, 'v1.2.0'), 'Version 1.2.0');
+
+  const sampleBody = [
+    'Intro text before heading.',
+    '',
+    "## What's New in Version 1.2.0",
+    '### Highlights',
+    '- In-app **release notes** (`UpdateModal`).',
+    '- Retry backoff.',
+    '',
+    '---',
+    '## Downloads',
+    '- Download installer below.',
+  ].join('\n');
+  const slicedNotes = extractReleaseNotes(sampleBody);
+  assert.equal(slicedNotes.startsWith("## What's New in Version 1.2.0"), true);
+  assert.equal(slicedNotes.includes('In-app **release notes** (`UpdateModal`).'), true);
+  assert.equal(slicedNotes.includes('## Downloads'), false);
+  assert.equal(slicedNotes.includes('Download installer below.'), false);
+  assert.equal(slicedNotes.endsWith('---'), false);
+
   const emptyRes = resolveUpdateCheckFromReleases('1.1.3', []);
   assert.equal(emptyRes.status, 'up-to-date');
   assert.equal(emptyRes.latestVersion, '1.1.3');
+  assert.deepEqual(emptyRes.pastReleases, []);
+  assert.deepEqual(emptyRes.newerReleases, []);
 
   const releaseCheckNewer = resolveUpdateCheckFromReleases('1.1.3', [
     {
@@ -2086,14 +2138,29 @@ async function runTests() {
       html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/nightly',
     },
     {
+      tag_name: '9.9.9',
+      draft: false,
+      name: 'Unprefixed tag without v',
+      html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/9.9.9',
+    },
+    {
       tag_name: 'v9.9.9',
       draft: true,
       html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/v9.9.9',
     },
     {
+      tag_name: 'v1.1.2',
+      draft: false,
+      name: 'GHCR Manager Version 1.1.2',
+      body: "## What's New in Version 1.1.2\n- Older\n## Downloads\nexe",
+      html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/v1.1.2',
+      published_at: '2026-11-15T10:00:00Z',
+    },
+    {
       tag_name: 'v1.2.2',
       draft: false,
       name: 'Release v1.2.2',
+      body: "## What's New in Version 1.2.2\n- Middle\n## Downloads\nexe",
       html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/v1.2.2',
       published_at: '2026-11-18T10:00:00Z',
     },
@@ -2101,6 +2168,7 @@ async function runTests() {
       tag_name: 'v1.2.10',
       draft: false,
       name: 'GHCR Manager v1.2.10',
+      body: "## What's New in Version 1.2.10\n- Latest\n## Downloads\nexe",
       html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/v1.2.10',
       published_at: '2026-11-20T12:00:00Z',
     },
@@ -2108,27 +2176,130 @@ async function runTests() {
   assert.equal(releaseCheckNewer.status, 'update-available');
   assert.equal(releaseCheckNewer.currentVersion, '1.1.3');
   assert.equal(releaseCheckNewer.latestVersion, '1.2.10');
-  assert.equal(releaseCheckNewer.releaseName, 'GHCR Manager v1.2.10');
+  assert.equal(releaseCheckNewer.releaseName, 'v1.2.10');
   assert.equal(
     releaseCheckNewer.releaseUrl,
     'https://github.com/nitaidor/GHCR-Manager/releases/tag/v1.2.10'
   );
   assert.equal(releaseCheckNewer.publishedAt, '2026-11-20T12:00:00Z');
+  assert.deepEqual(
+    (releaseCheckNewer.newerReleases || []).map((r) => r.tag),
+    ['v1.2.10', 'v1.2.2']
+  );
+  assert.deepEqual(
+    (releaseCheckNewer.pastReleases || []).map((r) => r.tag),
+    ['v1.2.10', 'v1.2.2', 'v1.1.2']
+  );
 
   const releaseCheckUpToDate = resolveUpdateCheckFromReleases('1.2.10', [
     {
       tag_name: 'v1.2.10',
       draft: false,
+      name: 'GHCR Manager Version 1.2.10',
+      body: "## What's New in Version 1.2.10\n- Current\n## Downloads\nexe",
       html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/v1.2.10',
     },
     {
       tag_name: 'v1.2.3',
       draft: false,
+      name: 'GHCR Manager Version 1.2.3',
+      body: "## What's New in Version 1.2.3\n- Past\n## Downloads\nexe",
       html_url: 'https://github.com/nitaidor/GHCR-Manager/releases/tag/v1.2.3',
     },
   ]);
   assert.equal(releaseCheckUpToDate.status, 'up-to-date');
   assert.equal(releaseCheckUpToDate.latestVersion, '1.2.10');
+  assert.deepEqual(releaseCheckUpToDate.newerReleases, []);
+  assert.deepEqual(
+    (releaseCheckUpToDate.pastReleases || []).map((r) => r.tag),
+    ['v1.2.10', 'v1.2.3']
+  );
+
+  assert.equal(
+    buildReleaseNotesItems([{ tag_name: '1.0.0', draft: false }]).length,
+    0
+  );
+
+  // Auto-update controller: 3 attempts with backoff, 60s failure cooldown, 12h success cooldown, session dismissal
+  let fakeClock = 1_000_000;
+  let modalOpen = false;
+  const prompted: string[] = [];
+  const scriptedResults: UpdateCheckResult[] = [
+    { status: 'error', currentVersion: '1.2.0', error: 'timeout' },
+    { status: 'error', currentVersion: '1.2.0', error: 'timeout' },
+    { status: 'error', currentVersion: '1.2.0', error: 'timeout' },
+    { status: 'error', currentVersion: '1.2.0', error: 'timeout' },
+    { status: 'error', currentVersion: '1.2.0', error: 'timeout' },
+    {
+      status: 'update-available',
+      currentVersion: '1.2.0',
+      latestVersion: '1.3.0',
+      rawTag: 'v1.3.0',
+    },
+    {
+      status: 'update-available',
+      currentVersion: '1.2.0',
+      latestVersion: '1.3.0',
+      rawTag: 'v1.3.0',
+    },
+    {
+      status: 'update-available',
+      currentVersion: '1.2.0',
+      latestVersion: '1.3.1',
+      rawTag: 'v1.3.1',
+    },
+  ];
+  let fetchCalls = 0;
+  const controller = createAutoUpdateController({
+    performCheck: async () => {
+      const idx = Math.min(fetchCalls, scriptedResults.length - 1);
+      fetchCalls += 1;
+      return scriptedResults[idx];
+    },
+    isModalOpen: () => modalOpen,
+    onUpdateAvailable: (res) => {
+      prompted.push(res.rawTag || res.latestVersion || '');
+      modalOpen = true;
+    },
+    clockMs: () => fakeClock,
+    retryDelaysMs: [1, 1],
+  });
+
+  // 3 failures -> enters 60s failure cooldown
+  await controller.checkOnForegroundIfNeeded();
+  assert.equal(fetchCalls, 3);
+  assert.deepEqual(prompted, []);
+
+  // Within 60s failure cooldown -> skipped
+  fakeClock += 30_000;
+  await controller.checkOnForegroundIfNeeded();
+  assert.equal(fetchCalls, 3);
+
+  // After 60s failure cooldown -> retries and succeeds on 3rd attempt (index 5 = v1.3.0)
+  fakeClock += AUTO_CHECK_FAILURE_COOLDOWN_MS;
+  await controller.checkOnForegroundIfNeeded();
+  assert.equal(fetchCalls, 6);
+  assert.deepEqual(prompted, ['v1.3.0']);
+
+  // Dismiss v1.3.0; within 12h cooldown -> skipped
+  modalOpen = false;
+  controller.recordDismissedVersion('v1.3.0');
+  fakeClock += 60_000;
+  await controller.checkOnForegroundIfNeeded();
+  assert.equal(fetchCalls, 6);
+
+  // After 12h, re-checks: same v1.3.0 stays dismissed (not re-prompted)
+  fakeClock += AUTO_CHECK_SUCCESS_COOLDOWN_MS + 1000;
+  await controller.checkOnForegroundIfNeeded();
+  assert.equal(fetchCalls, 7);
+  assert.deepEqual(prompted, ['v1.3.0']);
+
+  // After another 12h, newer v1.3.1 DOES prompt
+  fakeClock += AUTO_CHECK_SUCCESS_COOLDOWN_MS + 1000;
+  await controller.checkOnForegroundIfNeeded();
+  assert.equal(fetchCalls, 8);
+  assert.deepEqual(prompted, ['v1.3.0', 'v1.3.1']);
+  controller.dispose();
 
   console.log('All tests passed successfully!');
 }

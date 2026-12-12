@@ -132,6 +132,8 @@ import {
 } from './lib/tar';
 import {
   checkForUpdates,
+  createAutoUpdateController,
+  type AutoUpdateController,
   type UpdateCheckResult,
   type UpdateCheckStatus,
 } from './lib/updater';
@@ -279,32 +281,62 @@ export default function App() {
   const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus>('checking');
   const [updateData, setUpdateData] = useState<UpdateCheckResult | null>(null);
   const updateCheckSeqRef = useRef<number>(0);
+  const showUpdateModalRef = useRef<boolean>(false);
+  showUpdateModalRef.current = showUpdateModal;
+  const autoUpdateControllerRef = useRef<AutoUpdateController | null>(null);
+  if (!autoUpdateControllerRef.current) {
+    autoUpdateControllerRef.current = createAutoUpdateController({
+      performCheck: () => checkForUpdates(pkg.version),
+      isModalOpen: () => showUpdateModalRef.current,
+      onUpdateAvailable: (result) => {
+        setUpdateData(result);
+        setUpdateStatus('update-available');
+        setShowUpdateModal(true);
+      },
+    });
+  }
 
-  // Background check for updates on app startup
+  // Background check for updates on app startup & foreground resume (12h success / 60s failure cooldown + 3 retries)
   useEffect(() => {
-    let isCancelled = false;
-    const seq = ++updateCheckSeqRef.current;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await checkForUpdates(pkg.version);
-        if (isCancelled || updateCheckSeqRef.current !== seq) return;
-        if (result.status === 'update-available') {
-          setUpdateData(result);
-          setUpdateStatus('update-available');
-          setShowUpdateModal(true);
-        }
-      } catch (err) {
-        console.debug('Background update check failed:', err);
-      }
+    const controller = autoUpdateControllerRef.current!;
+    const startupTimer = setTimeout(() => {
+      void controller.checkOnForegroundIfNeeded();
     }, 1500);
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void controller.checkOnForegroundIfNeeded();
+      }
+    };
+    const handleForegroundResume = () => {
+      void controller.checkOnForegroundIfNeeded();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleForegroundResume);
+    window.addEventListener('pageshow', handleForegroundResume);
+
     return () => {
-      isCancelled = true;
-      clearTimeout(timer);
+      clearTimeout(startupTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleForegroundResume);
+      window.removeEventListener('pageshow', handleForegroundResume);
+      controller.dispose();
     };
   }, []);
 
+  const handleCloseUpdateModal = () => {
+    updateCheckSeqRef.current += 1;
+    if (updateStatus === 'update-available' && updateData) {
+      autoUpdateControllerRef.current?.recordDismissedVersion(
+        updateData.rawTag || updateData.latestVersion
+      );
+    }
+    setShowUpdateModal(false);
+  };
+
   const handleCheckForUpdates = async () => {
+    autoUpdateControllerRef.current?.cancelAutoCheck();
     const seq = ++updateCheckSeqRef.current;
     setUpdateStatus('checking');
     setUpdateData(null);
@@ -313,6 +345,9 @@ export default function App() {
     try {
       const result = await checkForUpdates(pkg.version);
       if (updateCheckSeqRef.current !== seq) return;
+      if (result.status !== 'error') {
+        autoUpdateControllerRef.current?.recordManualCheckSuccess();
+      }
       setUpdateData(result);
       setUpdateStatus(result.status);
     } catch (err: unknown) {
@@ -6537,9 +6572,10 @@ export default function App() {
 
       <UpdateModal
         isOpen={showUpdateModal}
-        onClose={() => setShowUpdateModal(false)}
+        onClose={handleCloseUpdateModal}
         updateStatus={updateStatus}
         updateData={updateData}
+        onRetryCheck={handleCheckForUpdates}
       />
 
       {visibleCloseBlockedMode &&

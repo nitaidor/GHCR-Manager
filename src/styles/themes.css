@@ -1176,3 +1176,191 @@ html.theme-monochrome .update-version-arrow {
 html.theme-monochrome .update-version-new {
   color: #111827 !important;
 }
+
+/* Update Modal In-App Release Notes Accordion & Markdown (All 5 Themes) */
+.update-releases-toggle {
+  background-color: var(--theme-bg) !important;
+  border: 1px solid var(--theme-border) !important;
+  color: var(--theme-text-main) !important;
+}
+.update-releases-toggle:hover {
+  background-color: var(--theme-surface-hover) !important;
+  border-color: var(--theme-accent-border) !important;
+}
+
+.update-release-card {
+  background-color: var(--theme-bg) !important;
+  border-color: var(--theme-border) !important;
+}
+.update-release-card-header {
+  background-color: transparent !important;
+}
+.update-release-card-header:hover {
+  background-color: var(--theme-surface-hover) !important;
+}
+.update-release-card-title {
+  color: var(--theme-text-heading) !important;
+}
+.update-release-card-date {
+  color: var(--theme-text-muted) !important;
+}
+.update-release-card-chevron {
+  color: var(--theme-text-muted) !important;
+  stroke: var(--theme-text-muted) !important;
+}
+.update-release-card-divider {
+  border-color: var(--theme-border) !important;
+}
+
+.update-release-notes-h2 {
+  color: var(--theme-text-heading) !important;
+}
+.update-release-notes-h3 {
+  color: #60a5fa !important;
+}
+.update-release-notes-text,
+.update-release-notes-bullet {
+  color: var(--theme-text-main) !important;
+}
+.update-release-notes-strong {
+  color: var(--theme-text-heading) !important;
+}
+.update-release-notes-code {
+  background-color: var(--theme-surface-hover) !important;
+  color: var(--theme-text-heading) !important;
+  border: 1px solid var(--theme-border) !important;
+}
+
+/* Light Theme */
+html.theme-light:not(.theme-monochrome) .update-releases-toggle {
+  background-color: #f9fafb !important;
+  border: 1px solid #d1d5db !important;
+  color: #111827 !important;
+}
+html.theme-light:not(.theme-monochrome) .update-releases-toggle:hover {
+  background-color: #f3f4f6 !important;
+  border-color: #2563eb !important;
+}
+html.theme-light:not(.theme-monochrome) .update-release-card {
+  background-color: #f9fafb !important;
+  border-color: #d1d5db !important;
+}
+html.theme-light:not(.theme-monochrome) .update-release-card-header:hover {
+  background-color: #f3f4f6 !important;
+}
+html.theme-light:not(.theme-monochrome) .update-release-notes-h3 {
+  color: #2563eb !important;
+}
+html.theme-light:not(.theme-monochrome) .update-release-notes-code {
+  background-color: #e5e7eb !important;
+  color: #111827 !important;
+  border-color: #d1d5db !important;
+}
+
+/* Terminal Green Theme */
+.theme-terminal-green .update-releases-toggle,
+html.theme-terminal-green .update-releases-toggle {
+  background-color: #000000 !important;
+  border: 1px solid #22c55e !important;
+  color: #4ade80 !important;
+}
+.theme-terminal-green .update-releases-toggle:hover,
+html.theme-terminal-green .update-releases-toggle:hover {
+  background-color: rgba(34, 197, 94, 0.2) !important;
+}
+.theme-terminal-green .update-release-card,
+html.theme-terminal-green .update-release-card {
+  background-color: #000000 !important;
+  border-color: #22c55e !important;
+}
+.theme-terminal-green .update-release-card-header:hover,
+html.theme-terminal-green .update-release-card-header:hover {
+  background-color: rgba(34, 197, 94, 0.15) !important;
+}
+.theme-terminal-green .update-release-card-chevron,
+html.theme-terminal-green .update-release-card-chevron {
+  color: #4ade80 !important;
+  stroke: #4ade80 !important;
+}
+.theme-terminal-green .update-release-notes-h3,
+html.theme-terminal-green .update-release-notes-h3 {
+  color: #4ade80 !important;
+}
+.theme-terminal-green .update-release-notes-code,
+html.theme-terminal-green .update-release-notes-code {
+  background-color: rgba(34, 197, 94, 0.15) !important;
+  color: #4ade80 !important;
+  border-color: #22c55e !important;
+}
+
+/* Terminal Red Theme */
+.theme-terminal-red .update-releases-toggle,
+html.theme-terminal-red .update-releases-toggle {
+  background-color: #000000 !important;
+  border: 1px solid #ef4444 !important;
+  color: #f87171 !important;
+}
+.theme-terminal-red .update-releases-toggle:hover,
+html.theme-terminal-red .update-releases-toggle:hover {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+}
+.theme-terminal-red .update-release-card,
+html.theme-terminal-red .update-release-card {
+  background-color: #000000 !important;
+  border-color: #ef4444 !important;
+}
+.theme-terminal-red .update-release-card-header:hover,
+html.theme-terminal-red .update-release-card-header:hover {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+}
+.theme-terminal-red .update-release-card-chevron,
+html.theme-terminal-red .update-release-card-chevron {
+  color: #f87171 !important;
+  stroke: #f87171 !important;
+}
+.theme-terminal-red .update-release-notes-h3,
+html.theme-terminal-red .update-release-notes-h3 {
+  color: #f87171 !important;
+}
+.theme-terminal-red .update-release-notes-code,
+html.theme-terminal-red .update-release-notes-code {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+  color: #f87171 !important;
+  border-color: #ef4444 !important;
+}
+
+/* Monochrome Theme */
+.theme-monochrome .update-releases-toggle,
+html.theme-monochrome .update-releases-toggle {
+  background-color: #ffffff !important;
+  border: 1px solid #111827 !important;
+  color: #111827 !important;
+}
+.theme-monochrome .update-releases-toggle:hover,
+html.theme-monochrome .update-releases-toggle:hover {
+  background-color: #e5e7eb !important;
+}
+.theme-monochrome .update-release-card,
+html.theme-monochrome .update-release-card {
+  background-color: #ffffff !important;
+  border-color: #111827 !important;
+}
+.theme-monochrome .update-release-card-header:hover,
+html.theme-monochrome .update-release-card-header:hover {
+  background-color: #e5e7eb !important;
+}
+.theme-monochrome .update-release-card-chevron,
+html.theme-monochrome .update-release-card-chevron {
+  color: #111827 !important;
+  stroke: #111827 !important;
+}
+.theme-monochrome .update-release-notes-h3,
+html.theme-monochrome .update-release-notes-h3 {
+  color: #111827 !important;
+}
+.theme-monochrome .update-release-notes-code,
+html.theme-monochrome .update-release-notes-code {
+  background-color: #e5e7eb !important;
+  color: #111827 !important;
+  border-color: #111827 !important;
+}
